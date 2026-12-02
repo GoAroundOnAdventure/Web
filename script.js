@@ -24,8 +24,8 @@ const showToast = (message, isError = false) => {
         toast.className = 'toast';
         document.body.appendChild(toast);
     }
-    
-    const icon = isError 
+
+    const icon = isError
         ? '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#ff3b30" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"></circle><line x1="12" y1="8" x2="12" y2="12"></line><line x1="12" y1="16" x2="12.01" y2="16"></line></svg>'
         : '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#34c759" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"></polyline></svg>';
 
@@ -37,11 +37,11 @@ const showToast = (message, isError = false) => {
 
     toast.classList.remove('show', 'error', 'success');
     void toast.offsetWidth; // Force reflow for animation reset
-    
+
     toast.classList.toggle('error', isError);
     toast.classList.toggle('success', !isError);
     toast.classList.add('show');
-    
+
     setTimeout(() => {
         toast.classList.remove('show');
     }, 4500);
@@ -141,7 +141,7 @@ if (notifyForm) {
             const lowerEmail = email.toLowerCase();
             const allowedDomains = ['gmail.com', 'outlook.com', 'icloud.com', 'yahoo.com', 'hotmail.com'];
             const isValidDomain = allowedDomains.some(domain => lowerEmail.endsWith(`@${domain}`));
-            
+
             // 1. Domain Validation
             if (!isValidDomain) {
                 showToast(`Supported providers: ${allowedDomains.join(', ')}`, true);
@@ -199,12 +199,12 @@ if (emailInputForSuggestions && domainShortcuts) {
         pill.addEventListener('click', () => {
             const domain = pill.textContent.trim();
             let currentVal = emailInputForSuggestions.value.trim();
-            
+
             // If the user already has an '@', use what's before it
             if (currentVal.includes('@')) {
                 currentVal = currentVal.split('@')[0];
             }
-            
+
             if (currentVal) {
                 emailInputForSuggestions.value = currentVal + domain;
                 emailInputForSuggestions.focus();
