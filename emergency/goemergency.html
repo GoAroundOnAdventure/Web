@@ -425,11 +425,18 @@
             top: 15px;
             left: 15px;
             z-index: 10;
+            background: rgba(4, 6, 9, 0.78);
+            backdrop-filter: blur(8px);
+            -webkit-backdrop-filter: blur(8px);
+            border: 1px solid rgba(255, 179, 0, 0.28);
+            border-radius: 6px;
+            padding: 6px 12px;
+            box-shadow: 0 4px 14px rgba(0, 0, 0, 0.35);
         }
 
         .hud-satellite .label {
             font-size: 10px;
-            color: var(--text-muted);
+            color: #d0d7de;
             letter-spacing: 1px;
             text-transform: uppercase;
             font-weight: 600;
@@ -450,11 +457,18 @@
             right: 15px;
             z-index: 10;
             text-align: right;
+            background: rgba(4, 6, 9, 0.78);
+            backdrop-filter: blur(8px);
+            -webkit-backdrop-filter: blur(8px);
+            border: 1px solid rgba(255, 179, 0, 0.28);
+            border-radius: 6px;
+            padding: 6px 12px;
+            box-shadow: 0 4px 14px rgba(0, 0, 0, 0.35);
         }
 
         .hud-timer .label {
             font-size: 10px;
-            color: var(--text-muted);
+            color: #d0d7de;
             letter-spacing: 1px;
             text-transform: uppercase;
             font-weight: 600;
@@ -1653,6 +1667,7 @@
                 <button class="hud-btn" id="btn-rotate" onclick="toggleRotate()"><i class="fa-solid fa-rotate"></i></button>
                 <button class="hud-btn" id="btn-layer" onclick="toggleLayer()"><i class="fa-solid fa-layer-group"></i></button>
                 <button class="hud-btn" id="btn-locate" onclick="recenterMap()"><i class="fa-solid fa-location-crosshairs"></i></button>
+                <button class="hud-btn" id="btn-rescue-poi" onclick="toggleRescuePOIs()" title="Nearby Hospitals &amp; Police"><i class="fa-solid fa-kit-medical"></i></button>
             </div>
 
             <div class="hud-satellite">
@@ -1723,17 +1738,17 @@
                         <i class="fa-regular fa-map"></i> VIEW ON MAP
                     </button>
                     <div style="display: flex; gap: 8px;">
-                        <button class="btn btn-red" style="flex: 1; justify-content: center;">
+                        <button class="btn btn-red" style="flex: 1; justify-content: center;" onclick="callEmergencyServices()">
                             <i class="fa-solid fa-phone-volume"></i> EMERGENCY
                         </button>
-                        <button class="btn btn-blue" style="flex: 1; justify-content: center;">
+                        <button class="btn btn-blue" style="flex: 1; justify-content: center;" onclick="callRiderPhone()">
                             <i class="fa-solid fa-phone"></i> RIDER
                         </button>
                     </div>
-                    <button class="btn btn-yellow">
+                    <button class="btn btn-yellow" onclick="navigateToRider()">
                         <i class="fa-solid fa-location-arrow"></i> NAVIGATE
                     </button>
-                    <button class="btn btn-red">
+                    <button class="btn btn-red" onclick="shareRiderLocation()">
                         <i class="fa-solid fa-share-nodes"></i> SHARE LOCATION
                     </button>
                     <button class="btn btn-green-glow" onclick="rebounceAreYouSafe()" style="background: rgba(46, 213, 115, 0.15); border: 1px solid #2ED573; color: #2ED573; justify-content: center; font-weight: bold; margin-top: 4px; box-shadow: 0 0 10px rgba(46, 213, 115, 0.2);">
@@ -2100,15 +2115,75 @@
             }
         });
 
-        // Initialize grayscale on load
+        // Keep crisp color filter on style load
         map.on('style.load', () => {
             const canvas = map.getCanvas();
-            canvas.style.filter = 'grayscale(100%) contrast(1.05) brightness(0.95)';
+            canvas.style.filter = (currentMapStyleId === 'light' || currentMapStyleId === 'white')
+                ? 'contrast(1.03) saturate(1.1) brightness(1.04)'
+                : 'none';
+            ensureRiderTrailLayer();
         });
+
+        let riderTrailCoords = [];
+
+        function ensureRiderTrailLayer() {
+            if (!map || !map.isStyleLoaded()) return;
+            if (!map.getSource('rider-trail-source')) {
+                map.addSource('rider-trail-source', {
+                    type: 'geojson',
+                    data: {
+                        type: 'Feature',
+                        geometry: {
+                            type: 'LineString',
+                            coordinates: riderTrailCoords
+                        }
+                    }
+                });
+                map.addLayer({
+                    id: 'rider-trail-glow',
+                    type: 'line',
+                    source: 'rider-trail-source',
+                    layout: { 'line-cap': 'round', 'line-join': 'round' },
+                    paint: {
+                        'line-color': '#FFB300',
+                        'line-width': 8,
+                        'line-opacity': 0.35
+                    }
+                });
+                map.addLayer({
+                    id: 'rider-trail-line',
+                    type: 'line',
+                    source: 'rider-trail-source',
+                    layout: { 'line-cap': 'round', 'line-join': 'round' },
+                    paint: {
+                        'line-color': '#FF5722',
+                        'line-width': 3.5,
+                        'line-opacity': 0.95
+                    }
+                });
+            }
+        }
+
+        function pushRiderTrailPoint(lat, lng) {
+            if (!lat || !lng) return;
+            const last = riderTrailCoords[riderTrailCoords.length - 1];
+            if (!last || Math.abs(last[0] - lng) > 0.00003 || Math.abs(last[1] - lat) > 0.00003) {
+                riderTrailCoords.push([lng, lat]);
+                if (riderTrailCoords.length > 150) riderTrailCoords.shift();
+                const src = map && map.getSource('rider-trail-source');
+                if (src) {
+                    src.setData({
+                        type: 'Feature',
+                        geometry: { type: 'LineString', coordinates: riderTrailCoords }
+                    });
+                }
+            }
+        }
 
         // Helper: move marker + update HUD coords label
         function updateMapMarker(lat, lng, label) {
             activeMarker.setLngLat([lng, lat]);
+            pushRiderTrailPoint(lat, lng);
             const coordEl = document.getElementById('hud-coords');
             if (coordEl) coordEl.innerHTML = `${lat.toFixed(4)}&deg; N, ${lng.toFixed(4)}&deg; E`;
         }
@@ -2877,6 +2952,7 @@
                 if (activeMarker) {
                     activeMarker.setLngLat([newLng, newLat]);
                 }
+                pushRiderTrailPoint(newLat, newLng);
 
                 // Update coordinate HUD label
                 const coordEl = document.getElementById('hud-coords');
@@ -3769,6 +3845,150 @@
                 essential: true,
                 duration: 1500
             });
+        }
+
+        function showHudNotice(message, color = '#00cc66') {
+            const existing = document.getElementById('hud-action-notice');
+            if (existing) existing.remove();
+            const notice = document.createElement('div');
+            notice.id = 'hud-action-notice';
+            notice.style.cssText = [
+                'position:fixed',
+                'bottom:24px',
+                'left:50%',
+                'transform:translateX(-50%)',
+                'z-index:100001',
+                'background:rgba(4,6,9,0.92)',
+                `border:1px solid ${color}`,
+                `color:${color}`,
+                'padding:10px 18px',
+                'border-radius:6px',
+                "font-family:'Share Tech Mono',monospace",
+                'font-size:12px',
+                'letter-spacing:1px',
+                'box-shadow:0 8px 24px rgba(0,0,0,0.45)'
+            ].join(';');
+            notice.textContent = message;
+            document.body.appendChild(notice);
+            setTimeout(() => notice.remove(), 3200);
+        }
+
+        function callEmergencyServices() {
+            showHudNotice('DIALING EMERGENCY SERVICES (112)...', '#ff4d4d');
+            window.location.href = 'tel:112';
+        }
+
+        function callRiderPhone() {
+            const phoneEl = document.getElementById('victim-phone');
+            const phone = phoneEl ? phoneEl.textContent.trim() : '';
+            if (!phone || phone === 'N/A' || phone === 'XXXXX' || phone === '---') {
+                showHudNotice('RIDER PHONE NUMBER NOT AVAILABLE', '#ffb300');
+                return;
+            }
+            showHudNotice(`CALLING RIDER: ${phone}`, '#3399ff');
+            window.location.href = `tel:${phone.replace(/\s+/g, '')}`;
+        }
+
+        function navigateToRider() {
+            if (!activeLat || !activeLng) {
+                showHudNotice('NO ACTIVE COORDINATES TO NAVIGATE', '#ffb300');
+                return;
+            }
+            const url = `https://www.google.com/maps/dir/?api=1&destination=${activeLat},${activeLng}`;
+            window.open(url, '_blank', 'noopener');
+            showHudNotice(`OPENING NAVIGATION TO ${activeLat.toFixed(4)}, ${activeLng.toFixed(4)}`, '#ffcc00');
+        }
+
+        async function shareRiderLocation() {
+            if (!activeLat || !activeLng) {
+                showHudNotice('NO ACTIVE COORDINATES TO SHARE', '#ffb300');
+                return;
+            }
+            const mapsUrl = `https://www.google.com/maps?q=${activeLat},${activeLng}`;
+            const payload = `GOAROUND EMERGENCY LOCATION (${activeVictimName}): ${activeLat.toFixed(6)}, ${activeLng.toFixed(6)} — ${mapsUrl}`;
+            try {
+                await navigator.clipboard.writeText(payload);
+                showHudNotice('LIVE LOCATION COPIED TO CLIPBOARD', '#00cc66');
+            } catch (_) {
+                window.prompt('Copy live location link:', payload);
+            }
+        }
+
+        let rescuePoiMarkers = [];
+        let rescuePoisVisible = false;
+
+        async function toggleRescuePOIs() {
+            if (!map) return;
+            const btn = document.getElementById('btn-rescue-poi');
+
+            if (rescuePoisVisible) {
+                rescuePoiMarkers.forEach(m => m.remove());
+                rescuePoiMarkers = [];
+                rescuePoisVisible = false;
+                if (btn) {
+                    btn.style.borderColor = 'rgba(255, 179, 0, 0.4)';
+                    btn.style.color = 'var(--accent-red)';
+                }
+                showHudNotice('NEARBY RESCUE POIS HIDDEN', '#ffb300');
+                return;
+            }
+
+            showHudNotice('SCANNING NEARBY HOSPITALS & POLICE...', '#3399ff');
+            try {
+                const queries = [
+                    { term: 'hospital', color: '#ef4444', icon: 'H' },
+                    { term: 'police', color: '#3b82f6', icon: 'P' }
+                ];
+
+                for (const q of queries) {
+                    const res = await fetch(
+                        `https://api.mapbox.com/geocoding/v5/mapbox.places/${q.term}.json?proximity=${activeLng},${activeLat}&limit=4&access_token=${mapboxgl.accessToken}`
+                    );
+                    if (!res.ok) continue;
+                    const data = await res.json();
+                    (data.features || []).forEach((feat) => {
+                        const [lng, lat] = feat.center || [];
+                        if (!lng || !lat) return;
+                        const el = document.createElement('div');
+                        el.style.cssText = [
+                            'width:26px',
+                            'height:26px',
+                            'border-radius:50%',
+                            `background:${q.color}`,
+                            'color:#fff',
+                            'font-weight:700',
+                            'font-size:12px',
+                            'display:flex',
+                            'align-items:center',
+                            'justify-content:center',
+                            'border:2px solid #fff',
+                            'box-shadow:0 3px 10px rgba(0,0,0,0.4)',
+                            'cursor:pointer'
+                        ].join(';');
+                        el.textContent = q.icon;
+
+                        const marker = new mapboxgl.Marker({ element: el })
+                            .setLngLat([lng, lat])
+                            .setPopup(
+                                new mapboxgl.Popup({ offset: 14 }).setHTML(
+                                    `<div style="color:#111;font-family:sans-serif;font-size:12px;"><strong>${feat.text}</strong><br>${feat.place_name || ''}</div>`
+                                )
+                            )
+                            .addTo(map);
+                        rescuePoiMarkers.push(marker);
+                    });
+                }
+
+                rescuePoisVisible = true;
+                if (btn) {
+                    btn.style.borderColor = 'var(--accent-green)';
+                    btn.style.color = 'var(--accent-green)';
+                }
+                showHudNotice(`LOADED ${rescuePoiMarkers.length} NEARBY RESCUE POIS`, '#00cc66');
+            } catch (err) {
+                console.warn('Rescue POI lookup failed:', err);
+                showHudNotice('FAILED TO LOAD NEARBY RESCUE POIS', '#ff4d4d');
+            }
         }
 
         let rotating = false;
